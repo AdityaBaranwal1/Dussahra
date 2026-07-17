@@ -36,6 +36,7 @@ export const EmberParticles = () => {
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const particlesRef = useRef<Particle[]>([]);
     const animFrameRef = useRef<number>(0);
+    const animateRef = useRef<(() => void) | null>(null);
     const mouseRef = useRef<{ x: number; y: number }>({ x: -1000, y: -1000 });
     const { ref: visRef, isVisible } = useVisibility<HTMLDivElement>();
     const isVisibleRef = useRef(false);
@@ -109,7 +110,7 @@ export const EmberParticles = () => {
         if (!ctx) return;
 
         const resize = () => {
-            const dpr = window.devicePixelRatio || 1;
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
             const w = window.innerWidth;
             const h = window.innerHeight;
             canvas.width = w * dpr;
@@ -169,7 +170,7 @@ export const EmberParticles = () => {
 
         const animate = () => {
             if (!isVisibleRef.current) {
-                animFrameRef.current = requestAnimationFrame(animate);
+                animFrameRef.current = 0;
                 return;
             }
 
@@ -361,6 +362,7 @@ export const EmberParticles = () => {
             animFrameRef.current = requestAnimationFrame(animate);
         };
 
+        animateRef.current = animate;
         animFrameRef.current = requestAnimationFrame(animate);
 
         const onMotionChange = () => {
@@ -374,6 +376,7 @@ export const EmberParticles = () => {
 
         return () => {
             cancelAnimationFrame(animFrameRef.current);
+            animateRef.current = null;
             window.clearTimeout(resizeTimer);
             window.removeEventListener('resize', onResize);
             window.removeEventListener('mousemove', onMouseMove);
@@ -386,6 +389,9 @@ export const EmberParticles = () => {
 
     useEffect(() => {
         isVisibleRef.current = isVisible;
+        if (isVisible && !animFrameRef.current) {
+            animateRef.current?.();
+        }
     }, [isVisible]);
 
     return (

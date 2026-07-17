@@ -360,7 +360,7 @@ UTILITIES: Glassmorphism & Depth
     background-color: var(--color-bg-base);
     background-image:
         linear-gradient(to bottom, rgba(10, 10, 11, 0.75), rgba(10, 10, 11, 0.85)),
-        url('/images/mandala-bg.png');
+        url('/images/mandala-bg.webp');
     background-size: cover;
     background-position: center;
 }
