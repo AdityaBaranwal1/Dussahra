@@ -117,7 +117,7 @@
 .footer-address {
     margin-top: var(--spacing-2);
     font-size: 0.85rem;
-    opacity: 0.6;
+    color: rgba(245, 245, 247, 0.72);
 }
 
 @media screen and (max-width: 960px) {

@@ -89,6 +89,7 @@
     --glass-bg: rgba(28, 28, 30, 0.6);
     --glass-border: rgba(212, 175, 55, 0.2);
     --glass-blur: 20px;
+    --hero-reveal-ease: cubic-bezier(0.22, 0.61, 0.36, 1);
 
     /* Decorative Pattern System */
     --pattern-opacity: 0.06;
@@ -657,4 +658,3 @@ UTILITIES: Glassmorphism & Depth
 .divider-margin-auto {
     margin: var(--spacing-8) auto;
 }
-

@@ -49,9 +49,9 @@ const AppLayout = () => {
     }, [location.pathname]);
 
     return (
-        <div className="app-layout">
+            <div className="app-layout">
             <div className="ground-fire" aria-hidden="true" />
-            <EmberParticles />
+            {location.pathname === '/' && <EmberParticles />}
             <a href="#main-content" className="skip-to-content">Skip to content</a>
             <Navigation />
             <main id="main-content" className="app-main">

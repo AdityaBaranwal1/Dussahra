@@ -1,5 +1,4 @@
 import { useRef, useEffect, useCallback } from 'react';
-import { useVisibility } from '../hooks/useVisibility';
 import './EmberParticles.css';
 
 interface Particle {
@@ -36,10 +35,7 @@ export const EmberParticles = () => {
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const particlesRef = useRef<Particle[]>([]);
     const animFrameRef = useRef<number>(0);
-    const animateRef = useRef<(() => void) | null>(null);
     const mouseRef = useRef<{ x: number; y: number }>({ x: -1000, y: -1000 });
-    const { ref: visRef, isVisible } = useVisibility<HTMLDivElement>();
-    const isVisibleRef = useRef(false);
 
     const createEmber = useCallback(
         (cw: number, ch: number, scattered = false): Particle => {
@@ -106,18 +102,37 @@ export const EmberParticles = () => {
         const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
         if (motionQuery.matches) return;
 
-        const ctx = canvas.getContext('2d', { alpha: true });
+        const ctx = canvas.getContext('2d', { alpha: true, desynchronized: true });
         if (!ctx) return;
 
+        let targetCount = 0;
+        let glowHeight = 0;
+        let glowGradients: CanvasGradient[] = [];
+
         const resize = () => {
-            const dpr = Math.min(window.devicePixelRatio || 1, 2);
             const w = window.innerWidth;
             const h = window.innerHeight;
+            const dprCap = w <= 768 ? 1.5 : 2;
+            const dpr = Math.min(window.devicePixelRatio || 1, dprCap);
             canvas.width = w * dpr;
             canvas.height = h * dpr;
             canvas.style.width = `${w}px`;
             canvas.style.height = `${h}px`;
             ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+            targetCount = Math.min(MAX_PARTICLES, Math.floor(w / 16));
+            particlesRef.current.length = Math.min(particlesRef.current.length, targetCount);
+            glowHeight = h * 0.4;
+            glowGradients = [-0.2, 0, 0.2].map(xOff => {
+                const gradient = ctx.createRadialGradient(
+                    w * (0.5 + xOff), h + 20, 0,
+                    w * (0.5 + xOff), h + 20, glowHeight,
+                );
+                gradient.addColorStop(0, 'rgba(255, 80, 10, 0.07)');
+                gradient.addColorStop(0.4, 'rgba(255, 50, 0, 0.03)');
+                gradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
+                return gradient;
+            });
         };
         resize();
 
@@ -132,7 +147,8 @@ export const EmberParticles = () => {
             mouseRef.current.x = e.clientX;
             mouseRef.current.y = e.clientY;
         };
-        window.addEventListener('mousemove', onMouseMove);
+        const hasFinePointer = window.matchMedia('(pointer: fine)').matches;
+        if (hasFinePointer) window.addEventListener('mousemove', onMouseMove, { passive: true });
 
         // --- Magnetic zone ---
         const zone = { x: 0, y: 0, w: 0, h: 0, active: false };
@@ -165,14 +181,22 @@ export const EmberParticles = () => {
         // Seed across full viewport
         const cw0 = window.innerWidth;
         const ch0 = window.innerHeight;
-        const count = Math.min(MAX_PARTICLES, Math.floor(cw0 / 16));
-        particlesRef.current = Array.from({ length: count }, () => createEmber(cw0, ch0, true));
+        particlesRef.current = Array.from({ length: targetCount }, () => createEmber(cw0, ch0, true));
 
-        const animate = () => {
-            if (!isVisibleRef.current) {
+        let lastFrameTime = 0;
+        const frameInterval = 1000 / 30;
+
+        const animate = (timestamp: number) => {
+            if (document.hidden) {
                 animFrameRef.current = 0;
                 return;
             }
+
+            if (timestamp - lastFrameTime < frameInterval) {
+                animFrameRef.current = requestAnimationFrame(animate);
+                return;
+            }
+            lastFrameTime = timestamp;
 
             const cw = window.innerWidth;
             const ch = window.innerHeight;
@@ -191,21 +215,13 @@ export const EmberParticles = () => {
             ctx.clearRect(0, 0, cw, ch);
 
             // Bottom fire glow — wide, very soft, no hard edges
-            const glowH = ch * 0.4;
-            for (const xOff of [-0.2, 0, 0.2]) {
-                const glow = ctx.createRadialGradient(
-                    cw * (0.5 + xOff), ch + 20, 0,
-                    cw * (0.5 + xOff), ch + 20, glowH,
-                );
-                glow.addColorStop(0, 'rgba(255, 80, 10, 0.07)');
-                glow.addColorStop(0.4, 'rgba(255, 50, 0, 0.03)');
-                glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+            for (const glow of glowGradients) {
                 ctx.fillStyle = glow;
-                ctx.fillRect(0, ch - glowH, cw, glowH + 20);
+                ctx.fillRect(0, ch - glowHeight, cw, glowHeight + 20);
             }
 
             // Maintain count
-            while (particles.length < count) {
+            while (particles.length < targetCount) {
                 particles.push(createEmber(cw, ch));
             }
 
@@ -362,24 +378,42 @@ export const EmberParticles = () => {
             animFrameRef.current = requestAnimationFrame(animate);
         };
 
-        animateRef.current = animate;
         animFrameRef.current = requestAnimationFrame(animate);
+
+        const onVisibilityChange = () => {
+            if (document.hidden) {
+                cancelAnimationFrame(animFrameRef.current);
+                animFrameRef.current = 0;
+            } else if (!animFrameRef.current) {
+                lastFrameTime = 0;
+                animFrameRef.current = requestAnimationFrame(animate);
+            }
+        };
+        document.addEventListener('visibilitychange', onVisibilityChange);
 
         const onMotionChange = () => {
             if (motionQuery.matches) {
                 cancelAnimationFrame(animFrameRef.current);
+                animFrameRef.current = 0;
                 ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
                 particlesRef.current = [];
+            } else if (!document.hidden && !animFrameRef.current) {
+                particlesRef.current = Array.from(
+                    { length: targetCount },
+                    () => createEmber(window.innerWidth, window.innerHeight, true),
+                );
+                lastFrameTime = 0;
+                animFrameRef.current = requestAnimationFrame(animate);
             }
         };
         motionQuery.addEventListener('change', onMotionChange);
 
         return () => {
             cancelAnimationFrame(animFrameRef.current);
-            animateRef.current = null;
             window.clearTimeout(resizeTimer);
             window.removeEventListener('resize', onResize);
-            window.removeEventListener('mousemove', onMouseMove);
+            if (hasFinePointer) window.removeEventListener('mousemove', onMouseMove);
+            document.removeEventListener('visibilitychange', onVisibilityChange);
             motionQuery.removeEventListener('change', onMotionChange);
             zoneMO.disconnect();
             zoneIO?.disconnect();
@@ -387,15 +421,8 @@ export const EmberParticles = () => {
         };
     }, [createEmber]);
 
-    useEffect(() => {
-        isVisibleRef.current = isVisible;
-        if (isVisible && !animFrameRef.current) {
-            animateRef.current?.();
-        }
-    }, [isVisible]);
-
     return (
-        <div ref={visRef} className="ember-particles-wrapper" aria-hidden="true">
+        <div className="ember-particles-wrapper" aria-hidden="true">
             <canvas ref={canvasRef} className="ember-particles" />
         </div>
     );
